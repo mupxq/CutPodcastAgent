@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CutPodcastAgent - 语音识别</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎙️ CutPodcastAgent</h1>
+            <p class="subtitle">基于 Whisper 的播客语音识别工具</p>
+        </header>
+
+        <main>
+            <!-- 音频输入区域 -->
+            <section class="card">
+                <h2>📁 音频文件</h2>
+                <div class="input-methods">
+                    <div class="input-method active" data-method="local">
+                        <h3>本地文件路径</h3>
+                        <input type="text" id="audioPath" placeholder="/path/to/your/audio.mp3">
+                        <button class="btn btn-secondary" onclick="document.getElementById('fileInput').click()">浏览文件</button>
+                    </div>
+                    <div class="input-method" data-method="upload">
+                        <h3>上传文件</h3>
+                        <input type="file" id="fileInput" accept="audio/*,.mp3,.wav,.m4a,.mp4,.flac" style="display: none">
+                        <div class="upload-area" id="uploadArea">
+                            <p>拖放音频文件到这里，或点击选择文件</p>
+                            <p class="upload-status" id="uploadStatus"></p>
+                        </div>
+                    </div>
+                </div>
+                <div class="toggle-method">
+                    <button class="btn-link" id="toggleMethodBtn">切换到上传文件模式</button>
+                </div>
+            </section>
+
+            <!-- 配置区域 -->
+            <section class="card">
+                <h2>⚙️ 配置选项</h2>
+
+                <div class="form-group">
+                    <label>模型大小:</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="model" value="tiny"> TINY (最快)</label>
+                        <label><input type="radio" name="model" value="base" checked> BASE (推荐)</label>
+                        <label><input type="radio" name="model" value="small"> SMALL</label>
+                        <label><input type="radio" name="model" value="medium"> MEDIUM</label>
+                        <label><input type="radio" name="model" value="large"> LARGE (最准确)</label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label>语言:</label>
+                    <div class="radio-group">
+                        <label><input type="radio" name="language" value="zh" checked> 中文</label>
+                        <label><input type="radio" name="language" value="en"> 英文</label>
+                        <label><input type="radio" name="language" value="ja"> 日文</label>
+                        <label><input type="radio" name="language" value=""> 自动检测</label>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="outputPath">输出JSON路径:</label>
+                    <input type="text" id="outputPath" placeholder="output/audio_transcription.json" value="">
+                    <small>留空则自动生成</small>
+                </div>
+            </section>
+
+            <!-- 操作区域 -->
+            <section class="card">
+                <h2>🚀 开始识别</h2>
+                <div class="action-buttons">
+                    <button class="btn btn-primary" id="transcribeBtn" onclick="startTranscription()">
+                        <span class="btn-icon">▶</span> 开始识别
+                    </button>
+                    <button class="btn btn-secondary" onclick="resetForm()">
+                        <span class="btn-icon">↺</span> 重置
+                    </button>
+                </div>
+
+                <!-- 进度显示 -->
+                <div class="progress-section" id="progressSection" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <p class="progress-message" id="progressMessage">正在加载模型...</p>
+                </div>
+            </section>
+
+            <!-- 结果显示 -->
+            <section class="card" id="resultCard" style="display: none;">
+                <h2>✅ 识别结果</h2>
+                <div class="result-info" id="resultInfo"></div>
+
+                <div class="result-actions">
+                    <button class="btn btn-success" onclick="downloadResult()">
+                        <span class="btn-icon">⬇</span> 下载 JSON
+                    </button>
+                    <button class="btn btn-secondary" onclick="viewSegments()">
+                        <span class="btn-icon">👁</span> 查看片段
+                    </button>
+                </div>
+
+                <div class="segments-view" id="segmentsView" style="display: none;">
+                    <h3>语音片段</h3>
+                    <div class="segments-list" id="segmentsList"></div>
+                </div>
+            </section>
+
+            <!-- 历史记录 -->
+            <section class="card">
+                <h2>📜 历史记录</h2>
+                <div class="tabs">
+                    <button class="tab-btn active" onclick="switchTab('transcription')">转录结果</button>
+                    <button class="tab-btn" onclick="switchTab('analysis')">分析结果</button>
+                    <button class="tab-btn" onclick="switchTab('clips')">剪辑音频</button>
+                </div>
+
+                <!-- 转录结果列表 -->
+                <div id="transcriptionTab" class="tab-content active">
+                    <button class="btn btn-secondary btn-sm" onclick="loadJsonFiles()">刷新列表</button>
+                    <div class="files-list" id="filesList">
+                        <p class="empty-state">暂无转录记录</p>
+                    </div>
+                </div>
+
+                <!-- 分析结果列表 -->
+                <div id="analysisTab" class="tab-content">
+                    <button class="btn btn-secondary btn-sm" onclick="loadAnalysisFiles()">刷新列表</button>
+                    <div class="files-list" id="analysisList">
+                        <p class="empty-state">暂无分析记录</p>
+                    </div>
+                </div>
+
+                <!-- 剪辑音频列表 -->
+                <div id="clipsTab" class="tab-content">
+                    <button class="btn btn-secondary btn-sm" onclick="loadClipFiles()">刷新列表</button>
+                    <div class="files-list" id="clipsList">
+                        <p class="empty-state">暂无剪辑记录</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- AI剪辑区域 -->
+            <section class="card" id="clipSection" style="display: none;">
+                <h2>✂️ AI智能剪辑</h2>
+
+                <div class="form-group">
+                    <label for="clipJsonPath">转录JSON文件:</label>
+                    <input type="text" id="clipJsonPath" readonly>
+                </div>
+
+                <div class="form-group">
+                    <label for="clipPrompt">剪辑需求:</label>
+                    <textarea id="clipPrompt" rows="3" placeholder="例如：找出所有讨论AI技术的片段，剪辑成一个新的音频"></textarea>
+                </div>
+
+                <div class="form-group">
+                    <label for="clipModel">选择模型:</label>
+                    <select id="clipModel">
+                        <option value="">请先配置API密钥</option>
+                    </select>
+                    <button class="btn btn-secondary btn-sm" onclick="openConfigModal()">配置API密钥</button>
+                </div>
+
+                <button class="btn btn-primary" id="analyzeBtn" onclick="startAnalyze()">
+                    <span class="btn-icon">🔍</span> 分析内容
+                </button>
+
+                <!-- 剪辑进度 -->
+                <div class="progress-section" id="clipProgressSection" style="display: none;">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="clipProgressFill"></div>
+                    </div>
+                    <p class="progress-message" id="clipProgressMessage">正在处理...</p>
+                </div>
+
+                <!-- 分析后显示的剪辑操作 -->
+                <div id="clipActions" style="display: none; margin-top: 20px;">
+                    <div class="analysis-summary">
+                        <h3>分析完成</h3>
+                        <p><strong>选中片段:</strong> <span id="selectedCount">0</span> 个</p>
+                        <p><strong>原因:</strong> <span id="selectedReason"></span></p>
+                        <p><strong>总结:</strong> <span id="selectedSummary"></span></p>
+                        <p><a href="#" id="downloadAnalysisLink" class="download-link" style="display:none;">📥 下载分析结果</a></p>
+                    </div>
+
+                    <div style="margin-top: 15px;">
+                        <button class="btn btn-success" id="clipBtn" onclick="startClip()">
+                            <span class="btn-icon">✂</span> 剪辑音频
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 剪辑完成 -->
+                <div id="clipComplete" style="display: none;" class="clip-complete">
+                    <p class="success-message">✅ 剪辑完成!</p>
+                    <button class="btn btn-success" onclick="downloadClip()">下载剪辑后的音频</button>
+                </div>
+            </section>
+        </main>
+
+        <!-- 配置模态框 -->
+        <div id="configModal" class="modal" style="display: none;">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>配置API密钥</h2>
+                    <button class="close-btn" onclick="closeConfigModal()">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div id="modelKeyList"></div>
+                    <div class="form-group">
+                        <label for="keyModelSelect">选择模型:</label>
+                        <select id="keyModelSelect"></select>
+                    </div>
+                    <div class="form-group">
+                        <label for="apiKeyInput">API密钥:</label>
+                        <input type="password" id="apiKeyInput" placeholder="sk-...">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" onclick="closeConfigModal()">取消</button>
+                    <button class="btn btn-primary" onclick="saveApiKey()">保存</button>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p>CutPodcastAgent &copy; 2025 | 基于 OpenAI Whisper</p>
+        </footer>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>
